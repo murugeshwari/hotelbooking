@@ -1,4 +1,5 @@
 <?php
+
 namespace App\Services;
 
 use App\Models\RoomType;
@@ -10,102 +11,125 @@ use Carbon\CarbonPeriod;
 
 class SearchService
 {
-    public function search($checkIn, $checkOut, $guests, $mealPlan)
+    public function search($checkIn, $checkOut, $guests)
     {
         $checkIn = Carbon::parse($checkIn);
         $checkOut = Carbon::parse($checkOut);
 
-        $roomTypes = RoomType::all();
+        $period = CarbonPeriod::create($checkIn, $checkOut->copy()->subDay());
+
+        $rooms = RoomType::with('ratePlans')->get();
+
         $results = [];
 
-        foreach ($roomTypes as $room) {
+        foreach ($rooms as $room) {
 
-            if ($guests > $room->capacity) {
-                continue;
+            // capacity check
+            if ($guests > $room->capacity) continue;
+
+            $ratePlansData = [];
+
+            foreach ($room->ratePlans as $plan) {
+
+                $minAvailable = PHP_INT_MAX;
+                $totalBase = 0;
+
+                foreach ($period as $date) {
+
+                    $inventory = Inventory::where('rate_plan_id', $plan->id)
+                        ->where('date', $date->toDateString())
+                        ->first();
+
+                    if (!$inventory) {
+                        $available = 0;
+                    } else {
+                        $booked = Booking::where('rate_plan_id', $plan->id)
+                            ->where('check_in', '<=', $date)
+                            ->where('check_out', '>', $date)
+                            ->sum('rooms_booked');
+
+                        $available = $inventory->total_rooms - $booked;
+                    }
+
+                    $minAvailable = min($minAvailable, $available);
+                    //$totalBase += $inventory ? $inventory->price : 0;
+                    if (!$inventory) {
+                        $minAvailable = 0;
+                        break; // stop calculation if no inventory
+                    }
+
+                    $totalBase += $inventory->price;
+                }
+
+               // DISCOUNTS
+                $discountTotal = 0;
+                $applied = [];
+
+                $discounts = Discount::where('rate_plan_id', $plan->id)->get();
+
+                // Decide BEST discount instead of stacking (important)
+                $bestDiscountAmount = 0;
+                $bestDiscount = null;
+
+
+                foreach ($discounts as $disc) {
+
+                    $currentDiscount = 0;
+
+                    // Early Bird
+                    if ($disc->type === 'early_bird') {
+                        $daysBefore = now()->diffInDays($checkIn, false);
+                        if ($daysBefore >= $disc->days_before) {
+                            $currentDiscount = ($totalBase * $disc->percentage) / 100;
+                        }
+                    }
+
+                    // Long Stay
+                    if ($disc->type === 'long_stay') {
+                        $days = $checkIn->diffInDays($checkOut);
+
+                        if ($days >= $disc->min_days) {
+                            $currentDiscount = ($totalBase * $disc->percentage) / 100;
+                        }
+                    }
+
+                    // Pick highest discount (business-safe logic)
+                    if ($currentDiscount > $bestDiscountAmount) {
+                        $bestDiscountAmount = $currentDiscount;
+                        $bestDiscount = [
+                            'type' => ucfirst(str_replace('_', ' ', $disc->type)),
+                            'percent' => $disc->percentage,
+                            'amount' => round($currentDiscount, 2)
+                        ];
+                    }
+                }
+
+                // Final apply
+                if ($bestDiscount) {
+                    $discountTotal = $bestDiscountAmount;
+                    $applied[] = $bestDiscount;
+                }
+
+                $final = $totalBase - $discountTotal;
+
+                $ratePlansData[] = [
+                    'rate_plan' => $plan->name,
+                    'meal' => $plan->meal_type,
+                    'available' => $minAvailable > 0,
+                    'rooms_left' => $minAvailable,
+                    'base_price' => round($totalBase, 2),
+                    'discount' => round($discountTotal, 2),
+                    'final_price' => round($final, 2),
+                    'applied_discounts' => $applied
+                ];
             }
-
-            // REAL AVAILABILITY (inventory - bookings)
-            $availableRooms = $this->getAvailability($room->id, $checkIn, $checkOut);
-
-            $isAvailable = $availableRooms > 0;
-
-            // PRICE
-            $total = Inventory::where('room_type_id', $room->id)
-                ->whereBetween('date', [$checkIn, $checkOut->copy()->subDay()])
-                ->sum('base_price');
-
-            // MEAL PLAN
-            $days = $checkIn->diffInDays($checkOut);
-
-            if ($mealPlan === 'breakfast') {
-                $total += ($days * 500); // fixed breakfast cost
-            }
-
-            // DISCOUNTS
-            $total = $this->applyDiscounts($total, $checkIn, $checkOut);
 
             $results[] = [
                 'room_type' => $room->name,
-                'available' => $isAvailable,
-                'price' => $isAvailable ? number_format($total, 2) : null,
-                'meal_plan' => $mealPlan
+                'rate_plans' => $ratePlansData
             ];
         }
 
         return $results;
-    }
-
-    private function getAvailability($roomTypeId, $checkIn, $checkOut)
-    {
-        $period = CarbonPeriod::create($checkIn, $checkOut->copy()->subDay());
-
-        $minAvailable = PHP_INT_MAX;
-
-        foreach ($period as $date) {
-
-            $inventory = Inventory::where('room_type_id', $roomTypeId)
-                ->where('date', $date->toDateString())
-                ->value('available_rooms');
-
-            $booked = Booking::where('room_type_id', $roomTypeId)
-                ->where('check_in', '<=', $date)
-                ->where('check_out', '>', $date)
-                ->sum('rooms_booked');
-
-            $available = $inventory - $booked;
-
-            $minAvailable = min($minAvailable, $available);
-        }
-
-        return $minAvailable;
-    }
-
-    private function applyDiscounts($total, $checkIn, $checkOut)
-    {
-        $days = $checkIn->diffInDays($checkOut);
-        $daysBefore = now()->diffInDays($checkIn);
-
-        $discounts = Discount::all();
-
-        foreach ($discounts as $discount) {
-
-            if (
-                $discount->type === 'long_stay' &&
-                $discount->min_days &&
-                $days >= $discount->min_days
-            ) {
-                $total -= ($total * $discount->value / 100);
-            }
-
-            if (
-                $discount->type === 'last_minute' &&
-                $discount->days_before_checkin !== null &&
-                $daysBefore <= $discount->days_before_checkin
-            ) {
-                $total -= ($total * $discount->value / 100);
-            }
-        }
-
-        return $total;
     }
 }

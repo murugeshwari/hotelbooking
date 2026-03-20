@@ -9,16 +9,11 @@ return new class extends Migration {
     {
         Schema::create('bookings', function (Blueprint $table) {
             $table->id();
-
-            $table->foreignId('room_type_id')
-                ->constrained()
-                ->cascadeOnDelete();
-
+            $table->foreignId('room_type_id')->constrained()->cascadeOnDelete();
+            $table->foreignId('rate_plan_id')->constrained()->cascadeOnDelete();
             $table->date('check_in');
             $table->date('check_out');
-
-            $table->unsignedTinyInteger('rooms_booked');
-
+            $table->integer('rooms_booked');
             $table->timestamps();
         });
     }

@@ -9,17 +9,11 @@ return new class extends Migration {
     {
         Schema::create('discounts', function (Blueprint $table) {
             $table->id();
-
-            $table->enum('type', ['long_stay', 'last_minute']);
-
-            $table->decimal('value', 5, 2); // percentage (e.g., 10.00 = 10%)
-
-            // for long stay
-            $table->unsignedInteger('min_days')->nullable();
-
-            // for last minute
-            $table->unsignedInteger('days_before_checkin')->nullable();
-
+            $table->foreignId('rate_plan_id')->constrained()->cascadeOnDelete();
+            $table->string('type'); // early_bird, long_stay
+            $table->integer('percentage');
+            $table->integer('days_before')->nullable();
+            $table->integer('min_days')->nullable();
             $table->timestamps();
         });
     }

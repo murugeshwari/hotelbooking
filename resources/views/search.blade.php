@@ -28,11 +28,12 @@
                     class="w-full border rounded-lg p-2 mt-1" required>
             </div>
 
-            <div>
+                       <div>
                 <label class="text-sm font-medium">Guests</label>
-                <input type="number" name="guests" max="3"
+                <input type="number" name="guests" min="1" max="4"
                     value="{{ $guests ?? 1 }}"
-                    class="w-full border rounded-lg p-2 mt-1" required>
+                    class="w-full border rounded-lg p-2 mt-1"
+                    required>
             </div>
 
             <div>
@@ -55,49 +56,90 @@
     </div>
 
     <!-- RESULTS -->
-    @if(isset($results))
-        <div class="mt-8">
-            <h2 class="text-xl font-semibold mb-4">Results</h2>
+@if(isset($results))
+<div class="mt-10">
+    <h2 class="text-2xl font-bold mb-6">Available Rooms</h2>
 
-            <div class="grid md:grid-cols-2 gap-6">
+    <div class="grid md:grid-cols-2 gap-8">
 
-                @foreach($results as $room)
-                    <div class="bg-white p-5 rounded-2xl shadow-md">
+        @foreach($results as $room)
+        <div class="bg-white rounded-2xl shadow-lg p-6">
 
-                        <div class="flex justify-between items-center">
-                            <h3 class="text-lg font-bold">{{ $room['room_type'] }}</h3>
+            <!-- ROOM TITLE -->
+            <h3 class="text-xl font-bold mb-4 text-gray-800">
+                {{ $room['room_type'] }}
+            </h3>
 
-                            @if($room['available'])
-                                <span class="text-green-600 font-semibold">Available</span>
-                            @else
-                                <span class="text-red-600 font-semibold">Sold Out</span>
-                            @endif
+            <!-- RATE PLANS -->
+            <div class="space-y-4">
+
+                @foreach($room['rate_plans'] as $plan)
+                <div class="border rounded-xl p-4 hover:shadow-md transition">
+
+                    <!-- PLAN HEADER -->
+                    <div class="flex justify-between items-center mb-2">
+                        <div>
+                            <p class="font-semibold text-gray-700">
+                                {{ $plan['rate_plan'] }}
+                            </p>
+                            <p class="text-sm text-gray-500">
+                                {{ $plan['meal'] }}
+                            </p>
                         </div>
 
-                        <div class="mt-3 text-sm text-gray-600">
-                            Meal Plan:
-                            <span class="font-medium text-gray-800">
-                                {{ ucfirst(str_replace('_', ' ', $room['meal_plan'])) }}
-                            </span>
-                        </div>
-
-                        <div class="mt-4">
-                            @if($room['available'])
-                                <p class="text-2xl font-bold text-blue-600">
-                                    ₹{{ $room['price'] }}
-                                </p>
-                                <p class="text-xs text-gray-500">Total for stay</p>
-                            @else
-                                <p class="text-gray-400">Not Available</p>
-                            @endif
-                        </div>
-
+                        <!-- STATUS -->
+                        <span class="text-sm px-3 py-1 rounded-full 
+                            {{ $plan['available'] ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-700' }}">
+                            {{ $plan['available'] ? 'Available' : 'Sold Out' }}
+                        </span>
                     </div>
+
+                    <!-- PRICING -->
+                   <div class="mt-3 space-y-1 text-sm">
+
+                    <p class="text-gray-500">
+                        Base Price:
+                        <span class="font-medium text-gray-800">
+                            ₹{{ $plan['base_price'] }}
+                        </span>
+                    </p>
+
+                   @if($plan['discount'] > 0)
+                    <p class="text-green-600 text-sm">
+                        Discount ({{ $plan['discount_percent'] ?? 10 }}%): -₹{{ $plan['discount'] }}
+                    </p>
+                @else
+                    <p class="text-gray-400 text-sm">No discounts applied</p>
+                @endif
+
+                <hr class="my-2">
+
+                <p class="text-blue-600 font-bold text-lg">
+                    Final Price: ₹{{ $plan['final_price'] }}
+                </p>
+
+                </div>
+                    <!-- CTA -->
+                    @if($plan['available'])
+                    <button class="mt-3 w-full bg-blue-600 text-white py-2 rounded-lg hover:bg-blue-700">
+                        Select
+                    </button>
+                    @else
+                    <button disabled class="mt-3 w-full bg-gray-300 text-gray-600 py-2 rounded-lg cursor-not-allowed">
+                        Sold Out
+                    </button>
+                    @endif
+
+                </div>
                 @endforeach
 
             </div>
         </div>
-    @endif
+        @endforeach
+
+    </div>
+</div>
+@endif
 
 </div>
 

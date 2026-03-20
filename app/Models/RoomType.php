@@ -17,4 +17,8 @@ class RoomType extends Model
     {
         return $this->hasMany(Booking::class);
     }
+    public function ratePlans()
+    {
+        return $this->hasMany(\App\Models\RatePlan::class);
+    }
 }

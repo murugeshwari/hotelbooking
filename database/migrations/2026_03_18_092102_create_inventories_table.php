@@ -9,19 +9,13 @@ return new class extends Migration {
     {
         Schema::create('inventories', function (Blueprint $table) {
             $table->id();
-
-            $table->foreignId('room_type_id')
-                ->constrained()
-                ->cascadeOnDelete();
-
+            $table->foreignId('rate_plan_id')->constrained()->cascadeOnDelete();
             $table->date('date');
-
-            $table->unsignedTinyInteger('available_rooms');
-            $table->decimal('base_price', 10, 2);
-
+            $table->integer('total_rooms');
+            $table->decimal('price', 10, 2);
             $table->timestamps();
 
-            $table->unique(['room_type_id', 'date']); // critical
+            $table->index(['rate_plan_id', 'date']);
         });
     }
 
